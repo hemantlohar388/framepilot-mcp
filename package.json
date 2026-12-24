@@ -1,0 +1,41 @@
+{
+  "name": "framepilot-mcp",
+  "version": "0.2.0",
+  "description": "FramePilot MCP for Google Flow with a local video studio and setup diagnostics",
+  "main": "dist/index.js",
+  "scripts": {
+    "test": "tsc && node --test \"test/*.test.mjs\"",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "login": "node dist/login.js",
+    "studio": "node dist/studio.js",
+    "doctor": "node scripts/setup.mjs",
+    "config": "node scripts/setup.mjs --config"
+  },
+  "keywords": [
+    "google-flow",
+    "mcp",
+    "video",
+    "playwright"
+  ],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bin": {
+    "flow-mcp": "dist/index.js",
+    "framepilot-mcp": "dist/index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "playwright-core": "^1.63.0",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.2",
+    "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": "github:hemantlohar388/framepilot-mcp"
+}

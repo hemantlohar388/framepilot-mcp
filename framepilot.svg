@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 344" width="1080" height="344">
+<title>FramePilot MCP — from shot list to finished film</title>
+<defs>
+<linearGradient id="bg" x2="1" y2=".35"><stop stop-color="#0a1326"/><stop offset="1" stop-color="#22204c"/></linearGradient>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#7966ec"/><stop offset="1" stop-color="#ffab87"/></linearGradient>
+<clipPath id="screen"><rect x="724" y="38" width="298" height="167" rx="14"/></clipPath>
+</defs>
+<rect width="1080" height="344" rx="24" fill="url(#bg)"/>
+<g font-family="Arial, sans-serif" fill="#f4f6ff">
+<path fill="#62ead7" d="M54 44h43L54 86zm0 50 43-42v22L77 94z"/>
+<text x="119" y="79" fill="#62ead7" font-size="18" font-weight="bold" letter-spacing="4">LOCAL VIDEO STUDIO</text>
+<text x="48" y="155" font-size="78" font-weight="bold" letter-spacing="-3">FramePilot <tspan fill="#a8a2ff">MCP</tspan></text>
+<text x="54" y="201" font-size="24" fill="#c8cbe3">Direct Google Flow from your editor or browser.</text>
+<g clip-path="url(#screen)">
+<rect x="724" y="38" width="298" height="167" fill="url(#sky)"/>
+<circle cx="917" cy="118" r="39" fill="#ffe1aa"/>
+<path fill="#544387" d="M724 139l69-50 77 58 28-14 34 15 90-57v114H724z"/>
+<path fill="#242353" d="M724 104l80 55 54-17 65 34 99-47v76H724z"/>
+<path fill="#10162f" d="M724 173l62 17 75-15 50 10 111-28v48H724z"/>
+<path fill="none" stroke="white" stroke-width="2" d="M742 78V56h24m216 0h22v22M742 166v21h24m216 0h22v-21"/>
+<circle cx="763" cy="72" r="5" fill="#fff"/>
+</g>
+<path stroke="#45456a" d="M54 242h970"/>
+<g font-size="23" font-weight="bold">
+<text x="54" y="300"><tspan fill="#62ead7">01</tspan> Plan shots</text>
+<text x="312" y="300"><tspan fill="#62ead7">02</tspan> Set frames</text>
+<text x="579" y="300"><tspan fill="#62ead7">03</tspan> Generate</text>
+<text x="835" y="300"><tspan fill="#62ead7">04</tspan> Assemble</text>
+</g>
+<path d="M249 292h28l-8-8m8 8-8 8m241-8h28l-8-8m8 8-8 8m234-8h28l-8-8m8 8-8 8" fill="none" stroke="#9991e5" stroke-width="2"/>
+</g></svg>
