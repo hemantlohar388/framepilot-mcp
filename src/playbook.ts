@@ -2,6 +2,7 @@
 export const PLAYBOOK = {
   workflow: [
     "Call flow_status first. If it returns a hint, relay it to the user and stop.",
+    "For an end-to-end short or long film, use flow_movie. Write one shot per 3–10 seconds, preview before submitting, get budget approval and wait for the final MP4. Never repeat a pending request.",
     "Plan the whole piece as scenes of one shot each, then send them in ONE flow_generate call so file numbering and chaining work.",
     "Tell the user the expected credit total before queueing anything that costs credits.",
     "Call flow_wait repeatedly until finished is true; scenes run one at a time with 25-70 s pauses.",

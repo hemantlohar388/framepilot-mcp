@@ -8,24 +8,11 @@ talking to an AI assistant, or click through it yourself in its control panel, *
 
 ---
 
-## 1. What it costs
+## Start with the wizard
 
-**Flow itself: free.** All you need is a Google account (a Gmail). Flow gives every account **50 free
-credits a day**; unused credits don't carry over. Stills cost nothing. Video costs 1 credit a second at 360p
-and 3 at 720p, so an 8-second clip is 8 or 24 credits and a free account makes a few clips a day. A paid Google
-AI plan adds more credits and unlocks 1080p downloads.
+[Choose ChatGPT, Codex, Claude, Antigravity or Studio](CONNECT.md) · [हिन्दी गाइड](HINDI.md)
 
-**An AI assistant: optional, and you only need one.**
-
-| Assistant | Cost | Sets everything up for you? |
-|---|---|---|
-| **Antigravity** (Google) | Free, with a weekly limit | Yes: follow **Setup A** |
-| **Codex** (OpenAI) | A free ChatGPT account gets a small allowance; more with ChatGPT Plus | Yes: follow **Setup A** |
-| **Claude Code** (or the **Code** tab in the Claude app) | Needs a paid Claude plan (Pro or higher) | Yes: follow **Setup A** |
-| **The Claude app's Chat tab** | Free | No: follow **Setup B**, then connect it |
-| **No assistant, just FramePilot Studio** | Free | No: follow **Setup B** |
-
-Prices and limits change; check each company's own page.
+The software is free to download. Generation spends your own Flow credits. Availability, credit prices, assistant plans and workspace permissions vary. Ask for a free `flow_movie` preview first.
 
 **Your computer:** a Mac, or a Windows 10/11 PC. It can't run in a cloud workspace or on a phone, because
 it controls a Chrome window on the computer it's installed on. Keep the computer awake while it's making

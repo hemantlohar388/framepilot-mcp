@@ -41,18 +41,12 @@ logins and tabs stay untouched.
 
 ### Which assistants it works with
 
-- **Claude**: in Claude Code or the Claude app. This is what it was built and tested with.
-- **Codex**: OpenAI's coding assistant. It works the same way, because it speaks the same standard.
-  Codex, like most assistants, stops waiting on any single step after a minute, and some steps here take
-  longer (making a character, a high-quality download, waiting on a video). So a slow step answers within
-  about 45 seconds with a ticket number, carries on in the background, and the assistant collects the
-  result with that ticket. It hasn't been tried with Codex yet.
-- **Other apps that support MCP**, like Cursor and VS Code, use the same setup.
-- **Not ChatGPT in the browser or the ChatGPT app.** Those can only reach tools on the internet, and this
-  one has to run on your own computer, because it drives the Chrome window there.
-- **No assistant at all**: the control panel does everything on its own.
+- **ChatGPT Desktop and Codex** share local settings on supported Codex hosts.
+- **Claude Desktop, Claude Code and Google Antigravity** can launch the server locally.
+- **ChatGPT Web** requires a supported private tunnel and workspace permissions.
+- **Studio** runs locally with no assistant.
 
-Mac is the tested platform. Windows support is new and hasn't been tried on a real PC yet.
+See [Connect your assistant](CONNECT.md) or [हिन्दी गाइड](HINDI.md).
 
 ---
 

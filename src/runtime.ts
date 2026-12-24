@@ -5,6 +5,7 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { Job } from "./queue.js";
 import { LocalCore, shapes, type Core } from "./core.js";
 import { PLAYBOOK } from "./playbook.js";
+import { movie, movieShape } from "./movie.js";
 import { RemoteCore } from "./remote.js";
 import { PORT, startServer } from "./server.js";
 
@@ -56,7 +57,7 @@ const patient = async (tool: string, work: Promise<unknown>): Promise<unknown> =
     },
   );
   let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<"late">((r) => (timer = setTimeout(() => r("late"), PATIENCE_MS)));
+  const late = new Promise<"late">((r) => (timer = setTimeout(() => r("late"), tool === "flow_movie" ? Math.min(3000, PATIENCE_MS) : PATIENCE_MS)));
   const first = await Promise.race([settled.then(() => "settled" as const), late]);
   clearTimeout(timer);
   if (first === "settled") return work;
@@ -102,6 +103,17 @@ server.registerTool(
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
   (args) => reply(core.status(args), { studio, playbook: PLAYBOOK, ...(tasks.size ? { slow_calls: [...tasks.values()].map(({ result, ...t }) => t) } : {}) }),
+);
+
+server.registerTool(
+  "flow_movie",
+  {
+    title: "Plan and assemble a realistic short or long film",
+    description: "Turn a brief into one action per 3–10 second shot. Preview for free first. After approval supply the same plan with submit:true and max_total_credits. Generates one take per shot and assembles only this batch into an MP4. Collect a pending task with flow_wait, never resubmit it.",
+    inputSchema: movieShape,
+    annotations: { readOnlyHint:false, destructiveHint:false, idempotentHint:false, openWorldHint:true },
+  },
+  (args) => reply(patient("flow_movie", movie(core,args))),
 );
 
 server.registerTool(

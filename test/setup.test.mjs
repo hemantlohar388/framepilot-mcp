@@ -32,13 +32,20 @@ test("MCP handshake, tool inventory and Studio work offline", { timeout: 30000 }
       env: { FLOW_MCP_HOME: home, FLOW_MCP_PORT: port }
     }));
     const tools = (await client.listTools()).tools.map(t => t.name);
-    for (const name of "status generate cinema wait cancel retry assets download agent_images edit extend continue trash character character_edit new_project characters techniques narrate voices assemble transcribe captions presenter".split(" ")) {
+    for (const name of "status generate cinema movie wait cancel retry assets download agent_images edit extend continue trash character character_edit new_project characters techniques narrate voices assemble transcribe captions presenter".split(" ")) {
       assert.ok(tools.includes("flow_" + name), name);
     }
     const preview = await client.callTool({name:"flow_cinema",arguments:{
       project:"Mock", lead:"Asha", portrait:"asset:Asha", scenes:[{prompt:"She walks."}]
     }});
     assert.equal(JSON.parse(preview.content[0].text).queued,false);
+    const film = await client.callTool({name:"flow_movie",arguments:{
+      project:"River",seconds:15,aspect_ratio:"9:16",shots:[{action:"Rain"},{action:"Dawn"}]
+    }});
+    const plan = JSON.parse(film.content[0].text);
+    assert.equal(plan.queued,false);
+    assert.equal(plan.estimated_credits,45);
+    assert.deepEqual(plan.shots.map(s=>s.duration),[8,7]);
     const url = "http://127.0.0.1:" + port;
     assert.match(await (await fetch(url)).text(), /<title>FramePilot Studio<\/title>/);
     assert.equal((await fetch(url + "/api/status")).status, 401);

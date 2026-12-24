@@ -2,14 +2,24 @@
 
 # FramePilot MCP
 
-**Direct Google Flow from Claude, Codex or a local control panel.** Plan a sequence, keep characters consistent across shots and assemble the finished clips. FramePilot drives a dedicated Chrome profile. Generation uses your Google account and may spend Flow credits.
+**Make realistic shorts and longer films with Google Flow.** Connect ChatGPT Desktop, Codex, Claude or Antigravity on your computer. ChatGPT Web requires a supported private tunnel. Your Google account supplies the credits.
 
-[Quick start](#quick-start) · [First film](#your-first-film) · [24 MCP tools](#tools) · [Troubleshooting](#if-something-goes-wrong) · [Beginner guide](GETTING-STARTED.md)
+**[Download ZIP](https://github.com/hemantlohar388/framepilot-mcp/archive/refs/heads/main.zip) · [Connect your assistant](CONNECT.md) · [हिन्दी में शुरू करें](HINDI.md)**
+
+Extract the folder, then open **Connect FramePilot.cmd** on Windows or **Connect FramePilot.command** on Mac. Choose your client. Install Node.js 22+, Chrome and FFmpeg first.
+
+[Quick start](#quick-start) · [First film](#your-first-film) · [25 MCP tools](#tools) · [Troubleshooting](#if-something-goes-wrong) · [Beginner guide](GETTING-STARTED.md)
 
 | Plan | Generate | Finish |
 | :--- | :--- | :--- |
 | Save your cast and reference frames | Queue scenes with a credit limit | Join clips and mix narration |
 | Choose camera techniques | Retry a shot or extend a take | Review transcripts and burn captions |
+
+## From one request to an MP4
+
+> Preview a realistic 20-second vertical reel about a rainy night market. Write three different shots. Show me the estimated credits before submitting.
+
+The assistant prepares the shots. `flow_movie` divides the duration, checks the budget and, once approved, generates and assembles them in order. [Try a longer story or a dialogue scene](CONNECT.md#ask-for-a-movie).
 
 ## Cinema mode
 
@@ -157,21 +167,7 @@ Codex, like most MCP apps, gives up on a tool call after 60 seconds, so any call
 45 seconds (creating a character, a 1080p download) answers with a task id instead and keeps working, and
 `flow_wait` collects the result.
 
-**Antigravity** (Google's coding app): add a `flow` entry to `mcp_config.json`. On a Mac it lives in
-`~/.gemini/antigravity/`; you can also open it from the agent panel's **…** menu → **Manage MCP Servers** →
-**View raw config**. Keep any servers already listed and add this one beside them:
-
-```json
-{ "mcpServers": { "flow": { "command": "node", "args": ["/absolute/path/to/framepilot-mcp/dist/index.js"] } } }
-```
-
-**Other MCP apps** (Cursor, VS Code and others) take the same command and arguments in their own MCP
-settings. ChatGPT in the browser or the ChatGPT app can't use it: its connectors only reach servers on
-the internet, and this tool has to run on your own computer to drive your Chrome window.
-
-Developed and tested with Claude. Codex and Antigravity speak the same protocol, so they should work the
-same way, but neither has been tried yet, so please report how it goes. Running two of them at once is safe:
-the first one started drives Flow, and the others pass their requests to it.
+**Antigravity** uses `~/.gemini/config/mcp_config.json` in current releases. Use option 5 in the [connection wizard](CONNECT.md). **ChatGPT Desktop** uses the local Codex settings on supported hosts. For **ChatGPT Web**, follow the [private tunnel guide](CONNECT.md#chatgpt-web).
 
 Restart the app, then ask it: *"check my Flow session"*. You should get your plan and credit balance
 back. Everything after that is plain English; you never type tool names.
@@ -180,21 +176,11 @@ back. Everything after that is plain English; you never type tool names.
 
 ## Your first film
 
-Nothing below costs a credit until step 4, and the assistant asks before spending.
-
-1. **Check the session.** *"Check my Flow session."* This confirms sign-in, plan and credits.
-2. **Make a character.** *"Create a character called Pip, a small lamplighter in a flat cartoon style."*
-   Flow draws the portrait. Free.
-3. **Draw the key frames.** *"Draw three stills with Pip: a dark rooftop, him lighting a lamp, the
-   whole hillside glowing. Match each one to the last."* Free: stills cost nothing, so get the look
-   right here before spending.
-4. **Shoot it.** *"Turn those into three 10-second shots, each starting where the last one ended,
-   360p, no more than 10 credits each."* This spends credits: 30 in all, inside the 50 free ones a day
-   (720p costs three times as much). The price is read from Flow's own quote first and the scene is
-   skipped if it is over your cap.
-5. **Narrate it.** *"Record this line with a warm documentary voice."* Free, any length.
-6. **Cut it.** *"Join the three shots under the narration, don't freeze the last frame."*
-   The finished file lands in `~/flow-mcp-out/<project>/`.
+1. Open a Flow project in the dedicated Chrome window and ask the assistant to check `flow_status`.
+2. Ask for a free preview. *"Use flow_movie to plan a 15-second vertical film of a paper boat crossing a pond. Write three shots with realistic water motion and warm morning light. Show me the budget first."*
+3. Review the shots and the credit estimate. Shorten the film or choose 360p for a cheaper draft. For a recurring face, provide a lead name and an approved portrait.
+4. If satisfied, approve a specific total credit ceiling. Submit the plan once. Keep the same project open while `flow_wait` collects the result. If a shot fails, check saved files before retrying.
+5. Find the assembled MP4 in `~/flow-mcp-out/<project>/` by default. For a longer story, see the [chapter workflow](CONNECT.md#ask-for-a-movie).
 
 ---
 
@@ -253,6 +239,7 @@ agree on what is running. That API listens on 127.0.0.1 only and needs a per-run
 | Tool | Purpose |
 |---|---|
 | `flow_status` | Session state (signed in, project open, plan, credits left), queue, pacing, prompt playbook |
+| `flow_movie` | Preview a short or long film, then generate and assemble the approved shots with a total credit limit |
 | `flow_cinema` | Preview or submit live-action shots with one shared portrait, continuity notes and dialogue pacing checks |
 | `flow_generate` | Queue scenes: prompt, image or video, model, aspect, duration, resolution, variants, first/last frame, reference images, `max_credits` cap |
 | `flow_wait` | Wait for jobs, or for the task id of a slow call; returns file paths and results. Answers within about 40 s, so call again until `finished` is true |

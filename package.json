@@ -10,7 +10,8 @@
     "login": "node dist/login.js",
     "studio": "node dist/studio.js",
     "doctor": "node scripts/setup.mjs",
-    "config": "node scripts/setup.mjs --config"
+    "config": "node scripts/setup.mjs --config",
+    "connect": "node scripts/connect.mjs"
   },
   "keywords": [
     "google-flow",
@@ -28,6 +29,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
     "playwright-core": "^1.63.0",
+    "smol-toml": "1.9.1",
     "zod": "^4.6.5"
   },
   "devDependencies": {
