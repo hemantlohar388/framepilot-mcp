@@ -97,6 +97,17 @@ server.registerTool(
 );
 
 server.registerTool(
+  "flow_cinema",
+  {
+    title: "Plan or film matching dialogue shots",
+    description: "Use a shared lead portrait and live-action direction for every shot. Checks dialogue pace and conflicting inputs before generation. Preview by default. Only submit:true queues shots. Review actual faces and lip sync in Studio.",
+    inputSchema: shapes.cinema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  (args) => reply(core.cinema(args)),
+);
+
+server.registerTool(
   "flow_generate",
   {
     title: "Queue Flow generations",

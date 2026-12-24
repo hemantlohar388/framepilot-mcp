@@ -25,7 +25,7 @@ export interface AssembleOptions {
   output_name: string;
   hold_last_frame?: boolean;
   // One entry per clip, in play order: seconds to keep from each clip (null or missing keeps it whole).
-  trims?: ({ from?: number; to?: number; volume?: number; fade_in?: number; fade_out?: number; soften_in?: number; saturation?: number; crop?: { x?: number; y?: number; w: number; h?: number } } | null)[];
+  trims?: ({ audio_offset_ms?: number; from?: number; to?: number; volume?: number; fade_in?: number; fade_out?: number; soften_in?: number; saturation?: number; crop?: { x?: number; y?: number; w: number; h?: number } } | null)[];
   // Words for a closing card over the film's blurred last frame.
   end_card?: { text: string; seconds?: number };
   // Cutaways laid over part of a clip; the covered clip's own sound carries on underneath.
@@ -528,6 +528,13 @@ export async function assemble(o: AssembleOptions): Promise<{ output: string; cl
     clips.map((clip, i) => (i > 0 && windows[i].soften > 0 ? matchSoftness(clips[i - 1], windows[i - 1].to, clip, windows[i].from) : Promise.resolve(0))),
   );
   infos.forEach((info, i) => {
+    const shift = o.trims?.[i]?.audio_offset_ms ?? 0;
+    if (shift && (!info.hasAudio || Math.abs(shift) >= info.duration * 1000))
+      throw new Error(`Clip ${i+1}: sync correction requires audio and a shift shorter than the retained clip.`);
+    const align = shift === 0 ? "" : (shift > 0
+      ? `adelay=${shift}:all=1,`
+      : `atrim=start=${(-shift / 1000).toFixed(3)},asetpts=PTS-STARTPTS,`) +
+      `apad,atrim=duration=${info.duration.toFixed(3)},`;
     const freeze = hold > 0.05 && i === infos.length - 1 ? `,tpad=stop_mode=clone:stop_duration=${hold.toFixed(2)}` : "";
     const base = `[${i}:v]${windows[i].crop}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24,setpts=PTS-STARTPTS${Math.abs(windows[i].saturation - 1) > 0.005 ? `,hue=s=${windows[i].saturation.toFixed(3)}` : ""}`;
     const end = `${freeze}[v${i}]`;
@@ -544,7 +551,7 @@ export async function assemble(o: AssembleOptions): Promise<{ output: string; cl
     }
     filters.push(
       info.hasAudio
-        ? `[${i}:a]atrim=end=${info.duration.toFixed(3)},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,volume=${(clipVolume * windows[i].volume).toFixed(3)}${edges(i)}${hold > 0.05 && i === infos.length - 1 ? `,apad=pad_dur=${hold.toFixed(2)}` : ""}[a${i}]`
+        ? `[${i}:a]atrim=end=${info.duration.toFixed(3)},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,${align}volume=${(clipVolume * windows[i].volume).toFixed(3)}${edges(i)}${hold > 0.05 && i === infos.length - 1 ? `,apad=pad_dur=${hold.toFixed(2)}` : ""}[a${i}]`
         : `anullsrc=r=48000:cl=stereo,atrim=duration=${(info.duration + (i === infos.length - 1 ? hold : 0)).toFixed(2)}[a${i}]`,
     );
   });

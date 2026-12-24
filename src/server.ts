@@ -92,7 +92,9 @@ export async function startServer(core: Core): Promise<ServerRole> {
         return json(res, 200, { path });
       }
 
-      const method = url.pathname.match(/^\/api\/(\w+)$/)?.[1] as keyof Core | undefined;
+      // An older owner would silently strip audio_offset_ms. Require the new route for sync edits.
+      const route = url.pathname === "/api/assemble_synced" ? "/api/assemble" : url.pathname;
+      const method = route.match(/^\/api\/(\w+)$/)?.[1] as keyof Core | undefined;
       if (req.method === "POST" && method && typeof core[method] === "function") {
         const raw = (await readBody(req, 1024 * 1024)).toString() || "{}";
         const shape = (shapes as Record<string, z.ZodRawShape>)[method];

@@ -10,7 +10,7 @@ import { PORT, TOKEN_FILE } from "./server.js";
 // EPERM on a reference under ~/Desktop), while this process can. So files there are copied into HOME_DIR/uploads
 // before the job is handed over, and the owner gets that path instead.
 const PROTECTED = ["Desktop", "Documents", "Downloads"].map((d) => join(homedir(), d));
-const FILE_KEYS = new Set(["first_frame", "last_frame", "reference_images", "image"]);
+const FILE_KEYS = new Set(["portrait", "first_frame", "last_frame", "reference_images", "image"]);
 
 function handOver(path: string, seen: Map<string, string>): string {
   if (!isAbsolute(path) || !existsSync(path)) return path;
@@ -59,12 +59,14 @@ async function call(method: string, args: unknown): Promise<unknown> {
 
 export class RemoteCore implements Core {
   status = (a: unknown) => call("status", a);
+  cinema = (a: unknown) => call("cinema", stageFiles(a));
   generate = (a: unknown) => call("generate", stageFiles(a));
   cancel = (a: unknown) => call("cancel", a);
   retry = (a: unknown) => call("retry", a);
   assets = (a: unknown) => call("assets", a);
   download = (a: unknown) => call("download", a);
-  assemble = (a: unknown) => call("assemble", a);
+  assemble = (a: { trims?: ({audio_offset_ms?: number} | null)[] }) =>
+    call(a.trims?.some(t => t?.audio_offset_ms) ? "assemble_synced" : "assemble", a);
   techniques = (a: unknown) => call("techniques", a);
   // Run here, not in the owner: they never touch Chrome, and the owner may be running older code.
   voices = voicesHere;

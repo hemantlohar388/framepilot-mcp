@@ -247,6 +247,15 @@ audio{width:100%;margin-top:8px;filter:invert(1) hue-rotate(180deg)}
         <div class="card">
           <label class="f">Project folder</label><input type="text" id="s_project" placeholder="MyFilm">
           <label class="f">Model</label><select id="s_model"></select>
+          <label class="check"><input type="checkbox" id="cinema">Cinema · match a lead across shots</label>
+          <div id="cinemaFields" hidden>
+            <p class="empty">Use the same portrait for every shot. Clear first and last frames and turn off chaining. You can add up to two other references.</p>
+            <label class="f" for="lead">Lead name</label><input type="text" id="lead" maxlength="80" placeholder="Mira">
+            <label class="f">Lead portrait</label><div class="slots" id="portrait"></div>
+            <label class="f" for="look">Continuity notes</label><textarea id="look" maxlength="450" placeholder="Navy coat, low steady voice, warm window light, 50 mm lens"></textarea>
+            <button type="button" class="btn small ghost" id="cinemaPreview">Check shots · free</button>
+            <div id="cinemaReport" aria-live="polite" style="overflow-wrap:anywhere"></div>
+          </div>
           <div class="grid2">
             <div><label class="f">Frame</label><div class="seg" data-seg="s_aspect"></div></div>
             <div><label class="f">Length (s)</label><div class="seg" data-seg="s_duration"></div></div>
@@ -338,6 +347,31 @@ audio{width:100%;margin-top:8px;filter:invert(1) hue-rotate(180deg)}
           <label class="f">Project folder</label><input type="text" id="c_project" placeholder="MyFilm">
           <label class="f">Video clips, in play order</label>
           <div id="c_clips" class="cliplist"></div>
+          <div id="review" hidden class="hint">
+            <label class="f">Compare takes and align speech</label>
+            <div class="grid2">
+              <div><p class="empty">Reference · first clip</p><video id="baseline" muted controls playsinline style="width:100%"></video></div>
+              <div><p id="takeName" class="empty"></p><video id="take" controls playsinline style="width:100%"></video></div>
+            </div>
+            <div class="rowbtns">
+              <button type="button" class="btn small ghost" id="stepBack">−1 frame</button>
+              <button type="button" class="btn small ghost" id="stepAhead">+1 frame</button>
+              <button type="button" class="btn small ghost" id="slow">½ speed</button>
+              <output id="timecode"></output>
+            </div>
+            <p class="empty">24 fps review. Compare eyes, jawline, skin detail and light direction. Pause at a visible lip closure and mark it, then find the matching sound in the original take.</p>
+            <button type="button" class="btn small ghost" id="waveLoad">Show audio waveform</button>
+            <p class="empty" id="waveInfo" aria-live="polite"></p>
+            <canvas hidden id="wave" width="900" height="90" style="cursor:crosshair;width:100%;background:var(--ink)" aria-label="Audio waveform. Click a peak to position the video."></canvas>
+            <div class="rowbtns">
+              <button type="button" class="btn small ghost" id="markLip">Mark lips</button>
+              <button type="button" class="btn small ghost" id="markSound">Mark sound</button>
+              <output id="syncResult" aria-live="polite"></output>
+            </div>
+            <label class="f" for="shift">Audio shift on export (ms)</label>
+            <input type="number" id="shift" min="-2000" max="2000" step="1" value="0">
+            <p class="empty">Positive delays sound. Negative advances it. This shifts all native audio on this clip. Review the assembled film to check the result.</p>
+          </div>
           <div class="rowbtns" style="margin-top:8px">
             <button type="button" class="btn small ghost" id="c_addup">Upload a video</button>
             <button type="button" class="btn small ghost" id="c_addfilm">From my films</button>
@@ -464,7 +498,7 @@ const DEFAULTS = {
   captions: { video: null, style: "bold", position: "bottom", size: 100, colors: {}, text: "" },
 };
 const S = Object.assign(structuredClone(DEFAULTS), JSON.parse(localStorage.getItem("flow-studio-v2") || "{}"));
-const save = () => localStorage.setItem("flow-studio-v2", JSON.stringify(S));
+const save = () => { localStorage.setItem("flow-studio-v2", JSON.stringify(S)); $("#cinemaReport").textContent = ""; };
 if (!["kokoro", "gemini"].includes(S.narrate.engine)) S.narrate.engine = "kokoro"; // the computer-voice engine is gone
 if (!VIDEO_COST[S.shots.model]) S.shots.model = DEFAULTS.shots.model; // Omni 1.1, Veo Fast and Veo Quality left Flow on 2026-12-05
 let TECH = [], VOICES = { kokoro: [], gemini: [] }, CAST = [], LIB = [], GAL = [], castImage = null, pickTarget = null, busy = false;
@@ -530,7 +564,8 @@ function slotHtml(kind, i, val, label) {
 }
 function setSlot(kind, idx, val) {
   if (kind === "capvideo") return void setCapVideo(val);
-  if (kind === "cast") castImage = val;
+  if (kind === "portrait") S.shots.portrait = val;
+  else if (kind === "cast") castImage = val;
   else if (kind === "music" || kind === "voiceover") S.cut[kind] = val;
   else if (kind === "clip") { (S.cut.clips ??= []); if (val) S.cut.clips.push(val); }
   else if (kind.startsWith("ref")) { const [, group, i, j] = kind.split(":"); const sc = S[group].scenes[+i]; val ? (sc.refs[+j] = val) : sc.refs.splice(+j, 1); }
@@ -633,6 +668,7 @@ function sceneCards(group) {
     return `<div class="card scene" data-group="${group}" data-i="${i}"><div class="no">${String(i + 1).padStart(2, "0")}</div>
       <label class="f">${video ? "What happens in this shot" : "What this frame shows"}</label>
       <textarea data-k="prompt" placeholder="${video ? "The wall cracks and collapses into steps, he climbs them" : "He stands on a path facing a huge stone wall, overcast sky"}">${esc(sc.prompt)}</textarea>
+      ${video && S.shots.cinema ? `<label class="f">Exact dialogue · optional</label><textarea data-k="dialogue" maxlength="500" placeholder="One line in the spoken language. Leave blank for a silent performance.">${esc(sc.dialogue)}</textarea>` : ""}
       <label class="f">Film technique</label>
       <select data-k="technique"><option value="">None</option>${Object.entries(cats).map(([c, l]) => `<optgroup label="${l}">${TECH.filter((x) => x.category === c).map((x) => `<option value="${x.id}" ${x.id === sc.technique ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>`).join("")}</select>
       ${t ? `<div class="phrase">${t.needs ? `<b>Needs: ${esc(t.needs)}.</b> ` : ""}Adds: “${esc(t.phrase)}”</div>` : ""}
@@ -659,7 +695,7 @@ document.addEventListener("input", (e) => {
   const sc = S[card.dataset.group].scenes[+card.dataset.i];
   sc[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
   if (k === "chain" && sc.chain) sc.first = null;
-  save(); if (k !== "prompt") renderAll(); else estimate();
+  save(); if (k !== "prompt" && k !== "dialogue") renderAll(); else estimate();
 });
 document.addEventListener("click", (e) => {
   const act = e.target.closest("[data-act]"); if (!act) return;
@@ -818,9 +854,105 @@ $("#n_keysave").onclick = async () => {
 };
 
 /* ---------- cut ---------- */
+let reviewing = -1, lipAt, soundAt;
+const take = $("#take");
+$("#c_clips").addEventListener("click", e => {
+  const btn = e.target.closest("[data-review]"); if (!btn) return;
+  resetWave();
+  reviewing = +btn.dataset.review;
+  const clip = S.cut.clips[reviewing];
+  $("#review").hidden = false;
+  $("#takeName").textContent = "Take " + (reviewing+1);
+  $("#baseline").src = media(S.cut.clips[0].path);
+  take.src = media(clip.path);
+  take.playbackRate = 1; $("#slow").textContent = "½ speed";
+  $("#shift").value = clip.shift ?? 0;
+  lipAt = soundAt = undefined; $("#syncResult").textContent = "";
+});
+let waveVersion = 0, waveform;
+const wave = $("#wave");
+function resetWave() {
+  waveVersion++; waveform = undefined; wave.hidden = true;
+  $("#waveLoad").disabled = false; $("#waveInfo").textContent = "";
+}
+function drawWave() {
+  if (!waveform || !take.duration) return;
+  const ctx = wave.getContext("2d");
+  ctx.putImageData(waveform, 0, 0);
+  ctx.fillStyle = "#ff5a1f";
+  ctx.fillRect(take.currentTime / take.duration * wave.width,0,3,wave.height);
+}
+$("#waveLoad").onclick = async () => {
+  if (!(take.duration > 0 && take.duration <= 60)) return toast("Load a take of up to 60 seconds for waveform review.",true);
+  const version = ++waveVersion;
+  $("#waveLoad").disabled = true;
+  $("#waveInfo").textContent = "Reading this take locally…";
+  try {
+    const response = await fetch(take.src);
+    if (!response.ok || Number(response.headers.get("content-length")) > 64000000)
+      throw Error("Choose a smaller take under 64 MB.");
+    const decoder = new OfflineAudioContext(1,1,16000);
+    const audio = await decoder.decodeAudioData(await response.arrayBuffer());
+    if (version !== waveVersion) return;
+    const peaks = new Float32Array(wave.width);
+    for (let c=0; c<audio.numberOfChannels; c++) {
+      const samples = audio.getChannelData(c);
+      for(let i=0;i<samples.length;i++) {
+        const x = Math.floor(i * peaks.length / samples.length);
+        peaks[x] = Math.max(peaks[x], Math.abs(samples[i]));
+      }
+    }
+    const max = Math.max(...peaks);
+    const ctx = wave.getContext("2d");
+    ctx.clearRect(0,0,wave.width,wave.height);
+    ctx.fillStyle = "#9fe06a";
+    peaks.forEach((peak,x) => {
+      const h = Math.max(1, peak / Math.max(max,0.001) * 84);
+      ctx.fillRect(x,45-h/2,1,h);
+    });
+    waveform = ctx.getImageData(0,0,wave.width,wave.height);
+    wave.hidden = false; drawWave();
+    $("#waveInfo").textContent = max < 0.005 ? "Very quiet audio. Check that this take contains speech." : "Click to seek, then mark the sound. Peaks include background noise.";
+  } catch {
+    if (version === waveVersion) $("#waveInfo").textContent = "Waveform unavailable. Use the player to mark the sound.";
+  } finally {
+    if (version === waveVersion) $("#waveLoad").disabled = false;
+  }
+};
+wave.onclick = e => {
+  const box = wave.getBoundingClientRect();
+  take.pause(); take.currentTime = (e.clientX-box.left)/box.width*take.duration;
+  drawWave();
+};
+take.ontimeupdate = () => { $("#timecode").textContent = Math.round(take.currentTime * 1000) + " ms"; drawWave(); };
+for (const [id,dir] of [["stepBack",-1],["stepAhead",1]]) $("#"+id).onclick = () => {
+  take.pause(); if (take.readyState) take.currentTime = Math.max(0, Math.min(take.duration,take.currentTime+dir/24));
+};
+$("#slow").onclick = e => { take.playbackRate = take.playbackRate === 1 ? 0.5 : 1; e.target.textContent = take.playbackRate === 1 ? "½ speed" : "Normal speed"; };
+$("#shift").onchange = e => {
+  const n = Math.round(Number(e.target.value));
+  const clip = S.cut.clips[reviewing]; if (!clip) return;
+  if (!Number.isFinite(n) || Math.abs(n)>2000 || Math.abs(n)>=take.duration*1000) {
+    e.target.value = clip.shift ?? 0; return toast("Choose a smaller shift within ±2000 ms.",true);
+  }
+  clip.shift = n; save();
+  $(`[data-review="${reviewing}"]`).textContent = "Sync " + n + " ms";
+};
+for(const id of ["markLip","markSound"]) $("#"+id).onclick = () => {
+  if (!take.readyState) return;
+  take.pause();
+  const ms = Math.round(take.currentTime*1000);
+  if (id==="markLip") lipAt=ms; else soundAt=ms;
+  $("#syncResult").textContent = `Lips ${lipAt ?? "…"} ms · Sound ${soundAt ?? "…"} ms`;
+  if (lipAt!==undefined && soundAt!==undefined) {
+    $("#shift").value = lipAt-soundAt;
+    $("#shift").dispatchEvent(new Event("change"));
+  }
+};
 function renderClips() {
+  if (reviewing >= 0) { resetWave(); take.pause(); $("#baseline").pause(); $("#review").hidden=true; reviewing=-1; }
   const list = S.cut.clips ?? [];
-  $("#c_clips").innerHTML = list.map((c, i) => `<div class="cliprow"><b>${i + 1}</b><span title="${esc(c.path)}">${esc(c.name)}</span><button type="button" data-clipdel="${i}" aria-label="Remove ${esc(c.name)}">×</button></div>`).join("");
+  $("#c_clips").innerHTML = list.map((c, i) => `<div class="cliprow"><b>${i + 1}</b><span title="${esc(c.path)}">${esc(c.name)}</span><button type="button" style="width:auto;border-radius:8px;padding:0 10px;background:var(--bone);color:var(--ink)" data-review="${i}">Sync ${c.shift || 0} ms</button><button type="button" data-clipdel="${i}" aria-label="Remove ${esc(c.name)}">×</button></div>`).join("");
   $("#c_clipshint").textContent = list.length ? "Only these clips are used, in this order." : "Leave this empty to use every clip in the project folder above.";
 }
 $("#c_clips").addEventListener("click", (e) => { const b = e.target.closest("[data-clipdel]"); if (!b) return; S.cut.clips.splice(+b.dataset.clipdel, 1); save(); renderClips(); });
@@ -847,7 +979,8 @@ $("#c_go").onclick = async () => {
   if (!guard()) return;
   const b = $("#c_go"); b.disabled = true; b.textContent = "Cutting…";
   try {
-    const out = await api("assemble", { project: $("#c_project").value.trim() || "MyFilm", clips: S.cut.clips?.length ? S.cut.clips.map((c) => c.path) : undefined, music: S.cut.music?.path, voiceover: S.cut.voiceover?.path, music_volume: +$("#c_vol").value / 100, clip_volume: +$("#c_clipvol").value / 100, hold_last_frame: $("#c_hold").checked, output_name: "final" });
+    const corrected = S.cut.clips?.some(c => c.shift);
+    const out = await api(corrected ? "assemble_synced" : "assemble", { project: $("#c_project").value.trim() || "MyFilm", clips: S.cut.clips?.length ? S.cut.clips.map((c) => c.path) : undefined, trims: S.cut.clips?.map(c => c.shift ? {audio_offset_ms:c.shift} : null), music: S.cut.music?.path, voiceover: S.cut.voiceover?.path, music_volume: +$("#c_vol").value / 100, clip_volume: +$("#c_clipvol").value / 100, hold_last_frame: $("#c_hold").checked, output_name: "final" });
     $("#c_out").innerHTML = `<video controls playsinline src="${media(out.output)}&t=${Date.now()}" style="width:100%;border-radius:12px;background:#000"></video>
       <p class="empty" style="margin-top:8px">${out.clips.length} clip(s) · ${out.duration.toFixed(1)}s${out.held_last_frame ? ` · last frame held ${out.held_last_frame}s for the narration` : ""}<br>${esc(out.output)}</p>
       <div class="rowbtns"><button type="button" class="btn small" data-capthis="${esc(out.output)}">Add captions to this film</button></div>`;
@@ -1067,12 +1200,16 @@ function estimate() {
     btn.disabled = true;
   }
 }
-$("#roll").onclick = async () => {
+$("#cinema").onchange = e => { S.shots.cinema = e.target.checked; renderAll(); };
+for (const key of ["lead","look"]) $("#" + key).oninput = e => { S.shots[key] = e.target.value; save(); };
+$("#cinemaPreview").onclick = () => rollShots(true);
+$("#roll").onclick = () => rollShots(false);
+async function rollShots(preview) {
   if (!guard()) return;
   const group = S.tab === "shots" ? "shots" : "frames";
   const cfg = S[group], video = group === "shots";
   const list = cfg.scenes.filter((x) => x.prompt.trim());
-  if (!list.length) return;
+  if (!list.length) return toast("Add a shot description first.", true);
   const ref = (v) => (v ? (v.asset ? `asset:${v.asset}` : v.path) : undefined);
   if (!video && cfg.engine === "agent") {
     try { await api("agent", { project: cfg.project, scenes: list.map((s) => s.prompt.trim()), aspect_ratio: cfg.aspect }); toast("Handed to Flow's agent."); poll(); } catch (err) { toast(err.message, true); }
@@ -1089,6 +1226,22 @@ $("#roll").onclick = async () => {
       ? { model: cfg.model, max_credits: cfg.max, download_quality: cfg.quality, ...(cfg.model.startsWith("Omni") ? { duration: cfg.duration, resolution: cfg.resolution } : {}), chain_previous: (i > 0 && sc.chain) || undefined, first_frame: sc.chain ? undefined : ref(sc.first), last_frame: ref(sc.last) }
       : { max_credits: 0, reference_previous: (i > 0 && sc.match) || undefined }),
   }));
+  if (video && cfg.cinema) {
+    const report = $("#cinemaReport");
+    if (!cfg.lead?.trim() || !ref(cfg.portrait)) return toast("Enter a lead name and choose a portrait.", true);
+    const request = { project:cfg.project, lead:cfg.lead, portrait:ref(cfg.portrait), look:cfg.look,
+      scenes: scenes.map((shot,i) => ({...shot, dialogue:list[i].dialogue?.trim() || undefined})) };
+    try {
+      const plan = await api("cinema", {...request, submit:false});
+      report.innerHTML = plan.shots.map((shot,i) => `<details class="hint"><summary>Shot ${i+1} · ${shot.words}/${shot.budget} words · ${shot.references.length} references</summary>${esc(shot.prompt)}</details>`).join("");
+      if (preview) return;
+      const cost = list.reduce((n, s) => n + sceneCost(s), 0);
+      if (!confirm(`Queue ${list.length} Cinema shots with ${cfg.lead} for about ${cost} credits?`)) return;
+      await api("cinema", {...request, submit:true});
+      toast("Cinema shots queued."); poll();
+    } catch (err) { report.textContent = err.message; toast(err.message,true); }
+    return;
+  }
   const cost = video ? list.reduce((n, s) => n + sceneCost(s), 0) : 0;
   if (cost > 0 && !confirm(`Queue ${scenes.length} shot(s) for about ${cost} credits?`)) return;
   try { await api("generate", { project: cfg.project, scenes }); toast(video ? "Rolling." : "Rendering frames."); poll(); } catch (err) { toast(err.message, true); }
@@ -1193,6 +1346,10 @@ async function poll(detailed = false) {
 
 /* ---------- boot ---------- */
 function renderAll() {
+  $("#cinema").checked = !!S.shots.cinema;
+  $("#cinemaFields").hidden = !S.shots.cinema;
+  $("#portrait").innerHTML = slotHtml("portrait",0,S.shots.portrait,"Lead portrait");
+  for (const key of ["lead","look"]) $("#" + key).value = S.shots[key] ?? "";
   for (const [id, val] of [["f_project", S.frames.project], ["s_project", S.shots.project], ["n_project", S.narrate.project], ["c_project", S.cut.project], ["e_project", S.cut.project], ["l_project", S.cut.project]]) if ($("#" + id) && !$("#" + id).value) $("#" + id).value = val;
   $("#s_model").innerHTML = Object.keys(VIDEO_COST).map((m) => `<option ${m === S.shots.model ? "selected" : ""}>${m}</option>`).join("");
   $("#f_aspect").innerHTML = FRAME_SHAPES.map(([r, name]) => `<option value="${r}" ${r === S.frames.aspect ? "selected" : ""}>${r} ${name}</option>`).join("");

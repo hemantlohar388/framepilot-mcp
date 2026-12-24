@@ -126,6 +126,17 @@ const captionFields = {
 
 export const shapes = {
   status: { detailed: z.boolean().default(true).describe("false skips the plan/credits readout, which briefly opens Flow's account panel.") },
+  cinema: {
+    project: z.string().trim().min(1),
+    lead: z.string().trim().min(1).max(80).describe("Name of the same lead in all these shots."),
+    portrait: z.string().trim().min(1).describe("One approved front-facing portrait, absolute image path or asset:<title>."),
+    look: z.string().trim().max(450).optional().describe("Stable wardrobe, voice, lighting and colour direction across shots."),
+    scenes: z.array(sceneSchema.extend({
+      dialogue: z.string().trim().min(1).max(500).optional().describe("Exact line for the lead in its original language. Omit for a silent performance."),
+    })).min(1),
+    max_credits: z.number().int().min(0).optional().describe("Per-shot cap. Zero only checks the Flow price."),
+    submit: z.boolean().default(false).describe("False previews the prompts locally. True queues the entire validated batch and may spend credits."),
+  },
   generate: {
     project: z.string().min(1).describe("Folder name for the downloaded clips, e.g. 'HotelPromo'."),
     scenes: z.array(sceneSchema).min(1),
@@ -189,6 +200,7 @@ export const shapes = {
             from: z.number().min(0).optional(),
             to: z.number().min(0).optional(),
             volume: z.number().min(0).max(2).optional().describe("This clip's own sound level, 1 = as made. Lower a take whose background noise is louder than the clip before it, so the room does not jump at the cut."),
+            audio_offset_ms: z.number().int().min(-2000).max(2000).optional().describe("Shift this clip's native sound in milliseconds. Positive delays early sound. Negative advances late sound. Edges are padded or trimmed."),
             fade_in: z.number().min(0).max(2).optional().describe("Seconds to fade this clip's sound in (trimmed edges always get 0.015 s so a cut never clicks)."),
             fade_out: z.number().min(0).max(2).optional().describe("Seconds to fade this clip's sound out."),
             soften_in: z.number().min(0).max(3).optional().describe("For a clip that continues the one before from its last frame: if it starts noticeably sharper than that clip ends (a visible 'skip' at the join), it opens equally soft and sharpens over this many seconds (1 is good). Measured automatically; does nothing when the two already match."),
@@ -457,6 +469,7 @@ export const jobView = ({ id, status, params, files, attempts, credits, progress
 // One implementation runs in whichever process owns the Flow tab; the other process talks to it over HTTP (remote.ts).
 export interface Core {
   status(a: Args<"status">): Promise<unknown>;
+  cinema(a: Args<"cinema">): Promise<unknown>;
   generate(a: Args<"generate">): Promise<unknown>;
   wait(a: Args<"wait">): Promise<unknown>;
   cancel(a: Args<"cancel">): Promise<unknown>;
@@ -542,6 +555,44 @@ export class LocalCore implements Core {
   async status({ detailed }: Args<"status">) {
     const flow = await getFlowState(detailed && !this.queue.busy);
     return { flow, pacing: this.queue.pausedReason, output_root: OUTPUT_ROOT, jobs: this.queue.list().map(jobView) };
+  }
+
+  async cinema({ project, lead, portrait, look, scenes, submit, max_credits }: Args<"cinema">) {
+    if (!/^asset:\S/i.test(portrait) && !(isAbsolute(portrait) && /\.(png|jpe?g|webp)$/i.test(portrait) &&
+        statSync(portrait, {throwIfNoEntry:false})?.isFile())) {
+      throw new Error("Choose an existing portrait image or asset:<title> in the active Flow project.");
+    }
+    // Prepare every shot before touching the queue, including shots late in a long film.
+    const plan = scenes.map(({ dialogue, ...shot }, index) => {
+      const label = `Shot ${index + 1}`;
+      if (shot.type !== "video" || !shot.prompt.trim()) throw new Error(`${label}: enter a video action.`);
+      if (shot.first_frame || shot.last_frame || shot.chain_previous || shot.reference_previous) {
+        throw new Error(`${label}: clear both frame slots and chaining. Flow would drop the lead portrait.`);
+      }
+      const refs = [...new Set([portrait, ...(shot.reference_images ?? [])])];
+      if (refs.length > 3) throw new Error(`${label}: the lead leaves room for two other references.`);
+      if (shot.technique && !techniqueById(shot.technique)) throw new Error(`${label}: unknown technique.`);
+      if (shot.aspect_ratio && !["16:9","9:16"].includes(shot.aspect_ratio)) throw new Error(`${label}: choose a video aspect ratio.`);
+      const seconds = shot.duration ?? 8;
+      if (shot.model?.includes("Lite") && ![4,6,8].includes(seconds)) throw new Error(`${label}: Lite requires 4, 6 or 8 seconds.`);
+      const words = dialogue ? Array.from(new Intl.Segmenter(undefined,{granularity:"word"}).segment(dialogue)).filter(w => w.isWordLike).length : 0;
+      const budget = Math.floor((seconds - 0.6) * 2.5);
+      if (dialogue && (!words || words > budget)) throw new Error(`${label}: ${words} spoken words. Use 1–${budget} words for ${seconds}s or split the line.`);
+      const performance = dialogue
+        ? `One continuous take. Keep ${lead}'s mouth visible in focus. Only ${lead} speaks, once, verbatim in the original language: ${JSON.stringify(dialogue)}. Match lip closures, jaw and breath to each syllable. Allow a brief closed-mouth beat before and after. Others stay silent. No dubbing or narration.`
+        : "Silent performance. No spoken words or lip movements suggesting speech.";
+      const prompt = [
+        `Live-action feature film. The first portrait defines ${lead}. Preserve facial proportions, age, skin texture, hairline and distinctive features throughout. No face swaps or beauty smoothing.`,
+        look || "", shot.prompt.trim(),
+        "Use motivated light, coherent shadows, natural eye focus, believable body weight, contact and motion blur. Keep lens perspective and exposure stable.",
+        performance,
+      ].filter(Boolean).join(" ");
+      return { words, budget, shot: { ...shot, model: shot.model || "Omni 1.2 Flash", duration: seconds, prompt, reference_images: refs } };
+    });
+    if (!submit) return { queued: false, shots: plan.map(({words,budget,shot}) => ({
+      words, budget, seconds: shot.duration, references: shot.reference_images, prompt: shot.prompt
+    })) };
+    return this.generate({project, scenes:plan.map(p => p.shot), max_credits});
   }
 
   async generate({ project, scenes, max_credits }: Args<"generate">) {

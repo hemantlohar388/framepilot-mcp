@@ -4,16 +4,40 @@
 
 **Direct Google Flow from Claude, Codex or a local control panel.** Plan a sequence, keep characters consistent across shots and assemble the finished clips. FramePilot drives a dedicated Chrome profile. Generation uses your Google account and may spend Flow credits.
 
-[Quick start](#quick-start) Â· [First film](#your-first-film) Â· [23 MCP tools](#tools) Â· [Troubleshooting](#if-something-goes-wrong) Â· [Beginner guide](GETTING-STARTED.md)
+[Quick start](#quick-start) · [First film](#your-first-film) · [24 MCP tools](#tools) · [Troubleshooting](#if-something-goes-wrong) · [Beginner guide](GETTING-STARTED.md)
 
 | Plan | Generate | Finish |
 | :--- | :--- | :--- |
 | Save your cast and reference frames | Queue scenes with a credit limit | Join clips and mix narration |
 | Choose camera techniques | Retry a shot or extend a take | Review transcripts and burn captions |
 
+## Cinema mode
+
+In **Shots → Cinema**, give the lead a name and one approved portrait. Add continuity notes for clothing, light, lens and voice. Write each action separately and put spoken words in **Exact dialogue**. Use **Check shots** before queuing. This local preview spends no credits. For a new lead, start another batch with the same project name.
+
+Every shot gets the portrait first. Frame endpoints and chaining conflict with portrait references in Flow, so Cinema rejects these combinations. Dialogue timing uses a rough 2.5 words per second with 0.6 seconds for pauses. The preview cannot verify an online asset or predict the finished face.
+
+Call `flow_cinema` with the following example after replacing the asset title with one from your project. Set `submit` to true only when ready to spend credits.
+
+~~~json
+{
+  "project": "The Station",
+  "lead": "Mira",
+  "portrait": "asset:Mira",
+  "look": "Navy coat, steady low voice, warm window light, 50 mm lens",
+  "submit": false,
+  "scenes": [
+    {"prompt":"Mira looks up from her ticket.","dialogue":"क्या तुमने सुना?","duration":4},
+    {"prompt":"Mira listens as the station lights go out.","duration":4}
+  ]
+}
+~~~
+
+In **Cut**, add clips manually and click **Sync** to compare a take with the first shot. Check facial proportions, lighting and hand movement. Use half speed and 24 fps steps. Use **Show audio waveform** on a take up to 60 seconds and 64 MB. Click the waveform to seek. Mark a lip event and the corresponding sound. FramePilot calculates the shift for the assembled film. For example, if speech starts 120 ms late, use `"trims": [{"audio_offset_ms": -120}]` with `flow_assemble`. This shifts the clip’s entire native soundtrack by up to two seconds and pads or trims its edges. It leaves the original file and separate narration alone. Recheck the export. If mouth shapes or identities drift, select another take.
+
 ## Long films and automatic corner cleanup
 
-**New Flow downloads** get a local FFmpeg pass that fills the standard bottom-right Flow sparkle from nearby pixels. This runs before a shot becomes the reference for the next one. The original stays in the projectâ€™s `.originals` folder. The online Flow asset is unchanged. Install FFmpeg and ffprobe before generating. If cleanup fails, the job note or download warning identifies the unprocessed file.
+**New Flow downloads** get a local FFmpeg pass that fills the standard bottom-right Flow sparkle from nearby pixels. This runs before a shot becomes the reference for the next one. The original stays in the project’s `.originals` folder. The online Flow asset is unchanged. Install FFmpeg and ffprobe before generating. If cleanup fails, the job note or download warning identifies the unprocessed file.
 
 The filter assumes the standard Flow layout. It can soften detail at that position, including on unmarked clips. Review the corner after export. Moving marks and other placements can remain. Set `FLOW_MCP_KEEP_WATERMARK=1` to skip this pass. This feature does not target invisible provenance marks. Follow applicable AI disclosure requirements.
 
@@ -56,9 +80,9 @@ Existing installations keep their flow tool names, environment variables, Chrome
 | **Node.js 22 or newer** | `node --version` |
 | **Google Chrome** | Any recent version |
 | **A Google account** | Flow access and available credits. Limits and resolution options depend on your account. |
-| **FFmpeg** *(optional)* | Mac: `brew install ffmpeg` Â· Windows: `winget install Gyan.FFmpeg`. Needed for automatic Flow corner cleanup, joining clips, mixing music and recording narration |
+| **FFmpeg** *(optional)* | Mac: `brew install ffmpeg` · Windows: `winget install Gyan.FFmpeg`. Needed for automatic Flow corner cleanup, joining clips, mixing music and recording narration |
 | **A Google AI Studio key** *(optional, free)* | Only for the Google narration voices. See below |
-| **whisper.cpp** *(optional, free)* | Only for captions: it hears the words, on your computer. Mac: `brew install whisper-cpp` Â· Windows: `whisper-cli.exe` from [the whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases), on your PATH. The speech model it needs downloads by itself the first time you caption a video: 148 MB for English, 574 MB for any other language |
+| **whisper.cpp** *(optional, free)* | Only for captions: it hears the words, on your computer. Mac: `brew install whisper-cpp` · Windows: `whisper-cli.exe` from [the whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases), on your PATH. The speech model it needs downloads by itself the first time you caption a video: 148 MB for English, 574 MB for any other language |
 
 A display must stay awake: the Chrome window is really being driven, so the machine cannot be
 headless or asleep mid-run.
@@ -126,7 +150,7 @@ Codex, like most MCP apps, gives up on a tool call after 60 seconds, so any call
 `flow_wait` collects the result.
 
 **Antigravity** (Google's coding app): add a `flow` entry to `mcp_config.json`. On a Mac it lives in
-`~/.gemini/antigravity/`; you can also open it from the agent panel's **â€¦** menu â†’ **Manage MCP Servers** â†’
+`~/.gemini/antigravity/`; you can also open it from the agent panel's **…** menu → **Manage MCP Servers** →
 **View raw config**. Keep any servers already listed and add this one beside them:
 
 ```json
@@ -221,6 +245,7 @@ agree on what is running. That API listens on 127.0.0.1 only and needs a per-run
 | Tool | Purpose |
 |---|---|
 | `flow_status` | Session state (signed in, project open, plan, credits left), queue, pacing, prompt playbook |
+| `flow_cinema` | Preview or submit live-action shots with one shared portrait, continuity notes and dialogue pacing checks |
 | `flow_generate` | Queue scenes: prompt, image or video, model, aspect, duration, resolution, variants, first/last frame, reference images, `max_credits` cap |
 | `flow_wait` | Wait for jobs, or for the task id of a slow call; returns file paths and results. Answers within about 40 s, so call again until `finished` is true |
 | `flow_cancel` | Cancel a job that has not started |
@@ -260,15 +285,15 @@ into `~/.flow-mcp`; after that a take records in a couple of seconds.
 #### Google's voices (optional)
 
 For Google's voices (the same ones Flow offers), get a free key from
-[Google AI Studio](https://aistudio.google.com/apikey) and paste it into **FramePilot Studio â†’ Voice â†’ Google AI Studio
-key â†’ Save key**. It's checked with Google before it's saved, and stored only on your computer. Or set
+[Google AI Studio](https://aistudio.google.com/apikey) and paste it into **FramePilot Studio → Voice → Google AI Studio
+key → Save key**. It's checked with Google before it's saved, and stored only on your computer. Or set
 `GEMINI_API_KEY`. Either way, never paste the key into a chat; it would end up in the conversation history.
 
 ---
 
 ## Behaviour and settings
 
-- One generation at a time, with a random 25â€“70 second pause between them. The page carries an
+- One generation at a time, with a random 25–70 second pause between them. The page carries an
   invisible reCAPTCHA; this drives the real interface at human pace and does nothing to evade it.
 - Before each generation the server reads Flow's own credit quote and skips the scene if it exceeds
   `max_credits` (default 25). A `max_credits` given once for the whole call applies to every scene that sets none.
