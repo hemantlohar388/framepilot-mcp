@@ -178,6 +178,11 @@ audio{width:100%;margin-top:8px;filter:invert(1) hue-rotate(180deg)}
     <h1>FramePilot <span>Studio</span></h1>
     <div class="status" id="status"><span class="pill"><i class="tally"></i>Connecting…</span></div>
   </header>
+  <div class="status" style="margin-bottom:12px">
+    <button type="button" class="btn ghost small" id="restartRuntime" disabled>Restart MCP</button>
+    <span id="runtimeInfo" class="empty" role="status" aria-live="polite">Checking runtime…</span>
+    <button type="button" class="btn ghost small" id="refreshPanel" hidden>Refresh Studio</button>
+  </div>
   <div id="offline"></div>
   <div id="hint"></div>
 
@@ -1343,6 +1348,56 @@ async function poll(detailed = false) {
     wasActive = active; timer = setTimeout(poll, active ? 3000 : 20000);
   } catch { $("#status").innerHTML = `<span class="pill"><i class="tally down"></i>Server offline</span>`; timer = setTimeout(poll, 5000); }
 }
+
+/* ---------- restart and local build watcher ---------- */
+const restartRuntime = $("#restartRuntime"), runtimeInfo = $("#runtimeInfo");
+let runtimeId, runtimeTimer, runtimeChecking = false;
+async function checkRuntime(restart = false) {
+  if (runtimeChecking) return;
+  runtimeChecking = true;
+  clearTimeout(runtimeTimer);
+  let next = 8000;
+  try {
+    if (restart) {
+      restartRuntime.disabled = true;
+      runtimeInfo.textContent = "Preparing restart…";
+    }
+    const res = await fetch(restart ? "/api/restart" : "/api/runtime", {
+      method: restart ? "POST" : "GET", headers: { "x-flow-token": TOKEN },
+      cache: "no-store", signal: AbortSignal.timeout(5000)
+    });
+    if (res.status === 404 || res.status === 401) {
+      restartRuntime.disabled = true;
+      runtimeInfo.textContent = res.status === 401 ? "Session changed. Refresh Studio." : "Start the updated MCP once to enable restart.";
+      $("#refreshPanel").hidden = res.status !== 401;
+      return;
+    }
+    if (!res.ok) throw Error("Restart unavailable");
+    const info = await res.json();
+    const changed = runtimeId && info.instance !== runtimeId;
+    runtimeId = info.instance;
+    if (changed) $("#refreshPanel").hidden = false;
+    restartRuntime.disabled = ["loading","waiting"].includes(info.state);
+    if (restartRuntime.disabled) next = 900;
+    const labels = {
+      loading:"Loading the new build…",
+      waiting:"Waiting for active work to finish…",
+      failed:"Update failed to load. Previous build still running.",
+      ready: $("#refreshPanel").hidden ? "MCP ready" : "MCP restarted. Refresh to load any panel changes."
+    };
+    runtimeInfo.textContent = labels[info.state] + (restart ? "" : (info.auto ? " · Auto reload on" : " · Auto reload off"));
+  } catch {
+    runtimeInfo.textContent = "Reconnecting to Studio…";
+    next = 1500;
+  } finally {
+    runtimeChecking = false;
+    runtimeTimer = setTimeout(() => checkRuntime(), next);
+  }
+}
+restartRuntime.onclick = () => checkRuntime(true);
+$("#refreshPanel").onclick = () => location.reload();
+if (LIVE) checkRuntime();
+else runtimeInfo.textContent = "Restart is available in the local Studio.";
 
 /* ---------- boot ---------- */
 function renderAll() {

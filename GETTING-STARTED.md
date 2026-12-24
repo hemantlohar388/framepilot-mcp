@@ -228,4 +228,4 @@ npm install
 npm run build
 ```
 
-Then restart your assistant app so it picks up the new version.
+After the first upgrade, reconnect Flow once. Future runtime builds reload automatically. [Restart MCP in Studio](README.md#restart-without-rebooting) lets you trigger a reload manually.

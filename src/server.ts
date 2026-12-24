@@ -62,12 +62,21 @@ export type ServerRole = "owner" | "client" | "none";
 
 // Serves the Studio panel and a JSON API on localhost. Returns "client" when another flow-mcp process already
 // owns the port (that process owns the Flow tab and the queue), "none" when the port is taken by something else.
-export async function startServer(core: Core): Promise<ServerRole> {
+interface Control {
+  token: string;
+  instance: string;
+  state: string;
+  requests: number;
+  frozen: boolean;
+  restart(): void;
+}
+export async function startServer(core: Core, control?: Control): Promise<ServerRole> {
   mkdirSync(UPLOAD_DIR, { recursive: true });
-  const token = randomBytes(24).toString("hex");
+  const token = control?.token ?? randomBytes(24).toString("hex");
   const allowedHosts = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
 
   const server = createServer(async (req, res) => {
+    if (control) control.requests++;
     try {
       // The Host check blocks DNS-rebinding; the token blocks other local pages from driving the queue.
       if (!allowedHosts.has(req.headers.host ?? "")) return json(res, 403, { error: "Bad host." });
@@ -83,6 +92,17 @@ export async function startServer(core: Core): Promise<ServerRole> {
       const given = req.headers["x-flow-token"] ?? url.searchParams.get("token");
       if (given !== token) return json(res, 401, { error: "Missing or wrong token." });
 
+      if (control && url.pathname === "/api/runtime" && req.method === "GET")
+        return json(res, 200, {instance: control.instance, state: control.state, auto: process.env.FLOW_MCP_AUTO_RELOAD !== "0"});
+      if (control && req.method === "POST" && url.pathname === "/api/restart") {
+        if (req.headers["x-flow-token"] !== token) return json(res,403,{error:"Studio header required."});
+        if (control.state === "ready" || control.state === "failed") {
+          control.state = "loading";
+          control.restart();
+        }
+        return json(res, 202, {instance: control.instance, state:control.state});
+      }
+      if (control?.frozen) return json(res,503,{error:"Restarting. Try again shortly."});
       if (req.method === "GET" && url.pathname === "/media") return sendMedia(req, res, url.searchParams.get("path") ?? "");
 
       if (req.method === "POST" && url.pathname === "/api/upload") {
@@ -95,7 +115,7 @@ export async function startServer(core: Core): Promise<ServerRole> {
       // An older owner would silently strip audio_offset_ms. Require the new route for sync edits.
       const route = url.pathname === "/api/assemble_synced" ? "/api/assemble" : url.pathname;
       const method = route.match(/^\/api\/(\w+)$/)?.[1] as keyof Core | undefined;
-      if (req.method === "POST" && method && typeof core[method] === "function") {
+      if (req.method === "POST" && method && Object.hasOwn(shapes,method) && typeof core[method] === "function") {
         const raw = (await readBody(req, 1024 * 1024)).toString() || "{}";
         const shape = (shapes as Record<string, z.ZodRawShape>)[method];
         const args = shape ? z.object(shape).parse(JSON.parse(raw)) : undefined;
@@ -105,6 +125,8 @@ export async function startServer(core: Core): Promise<ServerRole> {
     } catch (err) {
       const message = err instanceof z.ZodError ? err.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") : err instanceof Error ? err.message : String(err);
       json(res, 400, { error: message });
+    } finally {
+      if (control) control.requests--;
     }
   });
 

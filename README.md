@@ -35,6 +35,14 @@ Call `flow_cinema` with the following example after replacing the asset title wi
 
 In **Cut**, add clips manually and click **Sync** to compare a take with the first shot. Check facial proportions, lighting and hand movement. Use half speed and 24 fps steps. Use **Show audio waveform** on a take up to 60 seconds and 64 MB. Click the waveform to seek. Mark a lip event and the corresponding sound. FramePilot calculates the shift for the assembled film. For example, if speech starts 120 ms late, use `"trims": [{"audio_offset_ms": -120}]` with `flow_assemble`. This shifts the clip’s entire native soundtrack by up to two seconds and pads or trims its edges. It leaves the original file and separate narration alone. Recheck the export. If mouth shapes or identities drift, select another take.
 
+## Restart without rebooting
+
+Open [Studio](http://127.0.0.1:8787) and click **Restart MCP**. The local worker waits for queued shots, uploads and active requests. The assistant connection stays open. Job history transfers to the replacement without repeating paid requests. Studio offers **Refresh Studio** when the worker changes so you can save any edits before refreshing the page.
+
+**Auto reload** watches local compiled JavaScript in `dist`. After a new build settles, the worker loads it and registers the tools before switching. If imports fail, Studio reports a failed update and keeps the previous worker. Fix the build and rebuild. Set `FLOW_MCP_AUTO_RELOAD=0` before launch to use manual restarts only. This does not download code from GitHub.
+
+**First upgrade from an older build** — disconnect and reconnect Flow in the assistant once, or fully quit and reopen the app owning the server. If running standalone, close and reopen the Studio launcher instead. The same step applies to changes to the launcher, supervisor, Node version or environment. No computer reboot is needed.
+
 ## Long films and automatic corner cleanup
 
 **New Flow downloads** get a local FFmpeg pass that fills the standard bottom-right Flow sparkle from nearby pixels. This runs before a shot becomes the reference for the next one. The original stays in the project’s `.originals` folder. The online Flow asset is unchanged. Install FFmpeg and ffprobe before generating. If cleanup fails, the job note or download warning identifies the unprocessed file.
@@ -321,7 +329,7 @@ key → Save key**. It's checked with Google before it's saved, and stored only 
 ## Updating
 
 Tell your assistant: *"Update FramePilot MCP: in my framepilot-mcp folder, run git pull, then npm install, then npm run
-build."* Then fully quit and reopen your assistant app so it loads the new version.
+build."* Check the [restart instructions](#restart-without-rebooting) for first-time upgrades. Subsequent runtime builds reload automatically.
 
 ---
 

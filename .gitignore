@@ -7,3 +7,4 @@ dist
 .flow-mcp/
 flow-mcp-out/
 *.log
+.restart-test-*/

@@ -70,6 +70,14 @@ export class JobQueue {
 
   constructor(private runner: JobRunner) {}
 
+  restore(jobs: Job[]) {
+    for (const job of jobs) {
+      if (job.status === "running" || job.status === "queued") throw new Error("Cannot restore unfinished work");
+      this.jobs.set(job.id, job);
+      this.lastFinished = Math.max(this.lastFinished, Date.parse(job.finishedAt ?? "") || 0);
+    }
+  }
+
   add(params: SceneParams): Job {
     const job: Job = {
       id: randomUUID().slice(0, 8),
