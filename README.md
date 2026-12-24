@@ -4,12 +4,22 @@
 
 **Direct Google Flow from Claude, Codex or a local control panel.** Plan a sequence, keep characters consistent across shots and assemble the finished clips. FramePilot drives a dedicated Chrome profile. Generation uses your Google account and may spend Flow credits.
 
-[Quick start](#quick-start) · [First film](#your-first-film) · [23 MCP tools](#tools) · [Troubleshooting](#if-something-goes-wrong) · [Beginner guide](GETTING-STARTED.md)
+[Quick start](#quick-start) Â· [First film](#your-first-film) Â· [23 MCP tools](#tools) Â· [Troubleshooting](#if-something-goes-wrong) Â· [Beginner guide](GETTING-STARTED.md)
 
 | Plan | Generate | Finish |
 | :--- | :--- | :--- |
 | Save your cast and reference frames | Queue scenes with a credit limit | Join clips and mix narration |
 | Choose camera techniques | Retry a shot or extend a take | Review transcripts and burn captions |
+
+## Long films and automatic corner cleanup
+
+**New Flow downloads** get a local FFmpeg pass that fills the standard bottom-right Flow sparkle from nearby pixels. This runs before a shot becomes the reference for the next one. The original stays in the projectâ€™s `.originals` folder. The online Flow asset is unchanged. Install FFmpeg and ffprobe before generating. If cleanup fails, the job note or download warning identifies the unprocessed file.
+
+The filter assumes the standard Flow layout. It can soften detail at that position, including on unmarked clips. Review the corner after export. Moving marks and other placements can remain. Set `FLOW_MCP_KEEP_WATERMARK=1` to skip this pass. This feature does not target invisible provenance marks. Follow applicable AI disclosure requirements.
+
+**To make a longer film**, use one project name across batches of shots. For continuity, set `chain_previous: true` after the first scene in each batch. Pass the last clip path as `first_frame` when starting the next batch. In Studio, open Cut and assemble the project, or call `flow_assemble` with the same project name.
+
+FramePilot sorts scene numbers numerically and renders groups of up to 12 clips before joining the groups. It applies final narration, music and the end card once. There is no fixed film duration or 100-scene ceiling. Flow still limits individual generations. Budget for credits per shot, intermediate storage and encoding time. Keep the server running until export finishes.
 
 ## Quick start
 
@@ -46,9 +56,9 @@ Existing installations keep their flow tool names, environment variables, Chrome
 | **Node.js 22 or newer** | `node --version` |
 | **Google Chrome** | Any recent version |
 | **A Google account** | Flow access and available credits. Limits and resolution options depend on your account. |
-| **FFmpeg** *(optional)* | Mac: `brew install ffmpeg` · Windows: `winget install Gyan.FFmpeg`. Needed only to join clips, mix music or record narration |
+| **FFmpeg** *(optional)* | Mac: `brew install ffmpeg` Â· Windows: `winget install Gyan.FFmpeg`. Needed for automatic Flow corner cleanup, joining clips, mixing music and recording narration |
 | **A Google AI Studio key** *(optional, free)* | Only for the Google narration voices. See below |
-| **whisper.cpp** *(optional, free)* | Only for captions: it hears the words, on your computer. Mac: `brew install whisper-cpp` · Windows: `whisper-cli.exe` from [the whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases), on your PATH. The speech model it needs downloads by itself the first time you caption a video: 148 MB for English, 574 MB for any other language |
+| **whisper.cpp** *(optional, free)* | Only for captions: it hears the words, on your computer. Mac: `brew install whisper-cpp` Â· Windows: `whisper-cli.exe` from [the whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases), on your PATH. The speech model it needs downloads by itself the first time you caption a video: 148 MB for English, 574 MB for any other language |
 
 A display must stay awake: the Chrome window is really being driven, so the machine cannot be
 headless or asleep mid-run.
@@ -116,7 +126,7 @@ Codex, like most MCP apps, gives up on a tool call after 60 seconds, so any call
 `flow_wait` collects the result.
 
 **Antigravity** (Google's coding app): add a `flow` entry to `mcp_config.json`. On a Mac it lives in
-`~/.gemini/antigravity/`; you can also open it from the agent panel's **…** menu → **Manage MCP Servers** →
+`~/.gemini/antigravity/`; you can also open it from the agent panel's **â€¦** menu â†’ **Manage MCP Servers** â†’
 **View raw config**. Keep any servers already listed and add this one beside them:
 
 ```json
@@ -250,15 +260,15 @@ into `~/.flow-mcp`; after that a take records in a couple of seconds.
 #### Google's voices (optional)
 
 For Google's voices (the same ones Flow offers), get a free key from
-[Google AI Studio](https://aistudio.google.com/apikey) and paste it into **FramePilot Studio → Voice → Google AI Studio
-key → Save key**. It's checked with Google before it's saved, and stored only on your computer. Or set
+[Google AI Studio](https://aistudio.google.com/apikey) and paste it into **FramePilot Studio â†’ Voice â†’ Google AI Studio
+key â†’ Save key**. It's checked with Google before it's saved, and stored only on your computer. Or set
 `GEMINI_API_KEY`. Either way, never paste the key into a chat; it would end up in the conversation history.
 
 ---
 
 ## Behaviour and settings
 
-- One generation at a time, with a random 25–70 second pause between them. The page carries an
+- One generation at a time, with a random 25â€“70 second pause between them. The page carries an
   invisible reCAPTCHA; this drives the real interface at human pace and does nothing to evade it.
 - Before each generation the server reads Flow's own credit quote and skips the scene if it exceeds
   `max_credits` (default 25). A `max_credits` given once for the whole call applies to every scene that sets none.

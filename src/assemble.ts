@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { renderEndCard } from "./captions.js";
@@ -235,7 +235,7 @@ function defaultClips(dir: string): string[] {
   }
   const files = readdirSync(dir).filter((f) => /\.mp4$/i.test(f) && !/^narration-/i.test(f));
   const numbered = new Map<string, string>();
-  for (const f of files.sort()) {
+  for (const f of files.sort((a,b) => a.localeCompare(b, "en", { numeric: true }))) {
     const key = f.match(/^((?:scene|clip|edit)-\d+)(-v\d+)?\.mp4$/i)?.[1];
     if (key && !numbered.has(key)) numbered.set(key, join(dir, f));
   }
@@ -342,6 +342,53 @@ function musicCurve(points?: { at: number; volume: number }[]): string {
 }
 
 // Joins the scene clips into one film, keeping their own sound and laying music / voiceover on top.
+// Flow positions the visible sparkle one sixth of the short edge from both borders.
+// Work only on Flow downloads. A saved original makes a local retry possible without spending credits.
+export function flowCorner(width: number, height: number) {
+  const side = Math.min(width, height);
+  const inset = Math.round(side / 6);
+  const radius = Math.ceil(side * 0.044) + 1;
+  return `delogo=x=${width-inset-radius}:y=${height-inset-radius}:w=${2*radius}:h=${2*radius}`;
+}
+
+export async function cleanFlowDownloads(files: string[]): Promise<string[]> {
+  const warnings: string[] = [];
+  if (process.env.FLOW_MCP_KEEP_WATERMARK === "1") return warnings;
+  for (const file of new Set(files)) {
+    if (!/\.(mp4|mov|webm)$/i.test(file)) continue;
+    try {
+      const info = await probe(file);
+      const dir = join(dirname(resolve(file)), ".originals");
+      mkdirSync(dir, { recursive: true });
+      const work = mkdtempSync(join(dir, "take-"));
+      const original = join(work, basename(file));
+      const output = join(work, "clean-" + basename(file));
+      try {
+        const codec = /\.webm$/i.test(file) ? ["libvpx-vp9", "-b:v", "0", "-crf", "21"] : ["libx264", "-crf", "16", "-preset", "fast"];
+        await run(FFMPEG, ["-v","error","-nostdin","-i",file,"-map","0:v:0","-map","0:a?",
+          "-vf",flowCorner(info.width,info.height),"-c:v",...codec,"-c:a","copy",output]);
+        const check = await probe(output);
+        if (check.width !== info.width || check.height !== info.height || check.hasAudio !== info.hasAudio ||
+            !(Math.abs(check.duration - info.duration) < 0.15)) throw new Error("Output validation failed");
+        copyFileSync(file, original);
+        renameSync(output, file);
+      } finally {
+        rmSync(output, {force:true});
+        if (!existsSync(original)) rmSync(work, {recursive:true,force:true});
+      }
+    } catch (e) {
+      warnings.push(`Corner cleanup failed for ${basename(file)}. Original kept. Check FFmpeg and ffprobe. ${String(e).slice(-220)}`);
+    }
+  }
+  return warnings;
+}
+
+// FFmpeg parses filter argument escapes twice, including Windows drive letters.
+function filterFilename(path: string) {
+  return path.replace(/\\/g, "/").replace(/[:']/g, "\\\\\\$&").replace(/[,;\[\]]/g, "\\$&");
+}
+
+const batchSize = 12;
 export async function assemble(o: AssembleOptions): Promise<{ output: string; clips: string[]; duration: number; held_last_frame: number; loudness?: number }> {
   // Clips can now come from anywhere, so the project folder the film is saved into may not exist yet.
   if (o.clips?.length) mkdirSync(o.dir, { recursive: true });
@@ -349,6 +396,40 @@ export async function assemble(o: AssembleOptions): Promise<{ output: string; cl
   const clips = (o.clips?.length ? o.clips : defaultClips(o.dir)).filter((c) => c !== out);
   if (!clips.length) throw new Error(`No clips found in ${o.dir}. Generate or download a clip first, or pass clips explicitly.`);
   for (const f of [...clips, o.music, o.voiceover, ...(o.inserts ?? []).map((x) => x.clip)]) if (f && !existsSync(f)) throw new Error(`File not found: ${f}`);
+
+  // Render bounded groups so neither the OS command line nor decoder count grows with the film.
+  // Apply the soundtrack, end card and final mastering exactly once at the root.
+  if (clips.length > batchSize) {
+    if (o.inserts?.some(x => x.over < 1 || x.over > clips.length)) throw new Error("Invalid insert clip number");
+    const work = mkdtempSync(join(tmpdir(), "framepilot-reel-"));
+    try {
+      let size = o.size;
+      if (!size) {
+        let area = 0;
+        for (let i = 0; i < clips.length; i++) {
+          const { width, height } = await probe(clips[i]);
+          const { cw, ch } = cropFilter(o.trims?.[i]?.crop);
+          const w = Math.round(width * cw), h = Math.round(height * ch);
+          if (w*h > area) { size = `${w}x${h}`; area = w*h; }
+        }
+      }
+      const parts: string[] = [];
+      for (let i = 0; i < clips.length; i += batchSize) {
+        const end = i + batchSize;
+        const part = await assemble({
+          dir: work, output_name: "part-" + i, clips: clips.slice(i,end), size, music_volume: 0,
+          trims: o.trims?.slice(i,end),
+          inserts: o.inserts?.filter(x => x.over > i && x.over <= end).map(x => ({...x, over:x.over-i})),
+          remove_watermark: o.remove_watermark, watermark_margin: o.watermark_margin,
+        });
+        parts.push(part.output);
+      }
+      const film = await assemble({...o, size, clips:parts, trims:undefined, inserts:undefined, remove_watermark:false});
+      return {...film, clips};
+    } finally {
+      rmSync(work, {recursive:true,force:true});
+    }
+  }
 
   // Trimming lives here, so a dead second at the start of a take or an awkward pause at its end never needs a
   // separate editor. The window is clamped to the clip, so a slightly long "to" is harmless.
@@ -428,7 +509,7 @@ export async function assemble(o: AssembleOptions): Promise<{ output: string; cl
   const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
   const width = even(asked ? Number(asked[1]) : biggest.width);
   const height = even(asked ? Number(asked[2]) : biggest.height);
-  const args: string[] = ["-y"];
+  const args: string[] = ["-y", "-v", "error"];
   clips.forEach((clip, i) => {
     const win = windows[i];
     if (win.trimmed) args.push("-ss", win.from.toFixed(3), "-t", (win.to - win.from).toFixed(3));
@@ -498,13 +579,13 @@ export async function assemble(o: AssembleOptions): Promise<{ output: string; cl
     const samples = clips.slice(0, userClips).flatMap((file, i) => {
       const vf = `${windows[i].crop}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`;
       const span = windows[i].to - windows[i].from;
-      const n = Math.max(6, Math.min(24, Math.round(span * 1.5)));
+      const n = Math.max(12, Math.min(24, Math.round(span * 1.5)));
       return Array.from({ length: n }, (_, j) => ({ file, at: windows[i].from + (span * (j + 0.5)) / n, vf }));
     });
     markBox = await watermarkMask(samples, width, height, mask, o.watermark_margin ?? 0);
     if (markBox) {
       filters.push(`${infos.map((_, i) => `${vOut[i]}${aOut[i]}`).join("")}concat=n=${clips.length}:v=1:a=1[vraw][clipaudio]`);
-      filters.push(`[vraw]removelogo=filename=${mask.replace(/[\\:']/g, "\\$&")}[v]`);
+      filters.push(`[vraw]removelogo=filename=${filterFilename(mask)}[v]`);
       watermarkNote = "watermark painted out";
     } else {
       filters.push(`${infos.map((_, i) => `${vOut[i]}${aOut[i]}`).join("")}concat=n=${clips.length}:v=1:a=1[v][clipaudio]`);
@@ -576,7 +657,7 @@ export async function assemble(o: AssembleOptions): Promise<{ output: string; cl
         }
         const file = join(dir, `ghost-${n}.pgm`);
         writeFileSync(file, Buffer.concat([Buffer.from(`P5\n${width} ${height}\n255\n`), mask]));
-        return `removelogo=filename=${file.replace(/[\\:']/g, "\\$&")}:enable='between(t,${g.at.toFixed(2)},${g.to.toFixed(2)})'`;
+        return `removelogo=filename=${filterFilename(file)}:enable='between(t,${g.at.toFixed(2)},${g.to.toFixed(2)})'`;
       });
       const fixed = output.replace(/\.mp4$/, "") + "-ghosts.mp4";
       try {

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { z } from "zod";
-import { assemble, voiceTrack } from "./assemble.js";
+import { assemble, cleanFlowDownloads, voiceTrack } from "./assemble.js";
 import { GEMINI_VOICES, geminiKey, saveGeminiKey, speakWithGemini } from "./gemini.js";
 import { KOKORO_DEFAULT_VOICE, KOKORO_MB, KOKORO_VOICES, kokoroReady, speakWithKokoro } from "./kokoro.js";
 import { extractFirstFrame, extractFrameAt, extractLastFrame } from "./chain.js";
@@ -128,7 +128,7 @@ export const shapes = {
   status: { detailed: z.boolean().default(true).describe("false skips the plan/credits readout, which briefly opens Flow's account panel.") },
   generate: {
     project: z.string().min(1).describe("Folder name for the downloaded clips, e.g. 'HotelPromo'."),
-    scenes: z.array(sceneSchema).min(1).max(100),
+    scenes: z.array(sceneSchema).min(1),
     // A cap given once for the whole call used to be dropped without a word (unknown key), and every scene ran on the
     // default 25: two "quote only" test clips with max_credits 0 were generated and charged (2026-12-16).
     max_credits: z.number().int().min(0).optional().describe("Safety cap for every scene that does not set its own (default 25). 0 = quote only, nothing is generated."),
@@ -529,11 +529,14 @@ export class LocalCore implements Core {
       if (!clip) throw new Error(`chain_previous: the previous scene (${chain_from}) produced no video, so this scene was skipped.`);
       job.params.first_frame = await extractLastFrame(clip);
     }
-    if (job.params.continue_from) return runContinue(job);
-    if (job.params.agent_scenes) return runAgentBatch(job);
-    if (job.params.edit_asset) return runEdit(job);
-    if (job.params.extend_asset) return runExtend(job);
-    return runGeneration(job);
+    const files = await (job.params.continue_from ? runContinue(job)
+      : job.params.agent_scenes ? runAgentBatch(job)
+      : job.params.edit_asset ? runEdit(job)
+      : job.params.extend_asset ? runExtend(job)
+      : runGeneration(job));
+    const warnings = await cleanFlowDownloads(files);
+    if (warnings.length) job.note = [job.note, ...warnings].filter(Boolean).join(" ");
+    return files;
   });
 
   async status({ detailed }: Args<"status">) {
@@ -563,7 +566,7 @@ export class LocalCore implements Core {
     // Continue numbering after whatever is already on disk or queued, so reruns never overwrite earlier scenes.
     const onDisk = existsSync(output_dir) ? readdirSync(output_dir).map((f) => Number(f.match(/^scene-(\d+)/)?.[1] ?? 0)) : [];
     const queued = this.queue.list().filter((j) => j.params.output_dir === output_dir).map((j) => Number(j.params.file_stem.match(/\d+/)?.[0] ?? 0));
-    const offset = Math.max(0, ...onDisk, ...queued);
+    const offset = [...onDisk, ...queued].reduce((max, n) => Math.max(max, n), 0);
     const jobs: Job[] = [];
     for (const [i, { chain_previous, reference_previous, technique, outfit, on_screen_text, ...scene }] of scenes.entries()) {
       const phrase = technique ? techniqueById(technique)!.phrase : "";
@@ -679,7 +682,8 @@ export class LocalCore implements Core {
         throw new Error(`${err instanceof Error ? err.message : err} (downloaded so far: ${files.length})`);
       }
     }
-    return { dir, files };
+    const warnings = await cleanFlowDownloads(files);
+    return { dir, files, ...(warnings.length ? { warnings } : {}) };
   }
 
   async assemble({ project, voice_lines, ...rest }: Args<"assemble">) {
@@ -708,7 +712,7 @@ export class LocalCore implements Core {
         const files = readdirSync(dir)
           .filter((f) => media.test(f) && !f.endsWith("-lastframe.jpg"))
           .map((f) => ({ name: f, path: join(dir, f), kind: /\.(mp4|webm|mov)$/i.test(f) ? "video" : /\.(m4a|mp3|wav|aiff?)$/i.test(f) ? "audio" : "image", mtime: statSync(join(dir, f)).mtimeMs }))
-          .sort((a, b) => a.name.localeCompare(b.name));
+          .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
         return { name: d.name, dir, files, mtime: Math.max(0, ...files.map((f) => f.mtime)) };
       })
       .filter((p) => p.files.length)
@@ -719,7 +723,7 @@ export class LocalCore implements Core {
   private nextStem(output_dir: string, prefix: string): string {
     const onDisk = existsSync(output_dir) ? readdirSync(output_dir).map((f) => Number(f.match(new RegExp(`^${prefix}-(\\d+)`))?.[1] ?? 0)) : [];
     const queued = this.queue.list().filter((j) => j.params.output_dir === output_dir && j.params.file_stem.startsWith(prefix)).map((j) => Number(j.params.file_stem.match(/\d+/)?.[0] ?? 0));
-    return `${prefix}-${String(Math.max(0, ...onDisk, ...queued) + 1).padStart(2, "0")}`;
+    return `${prefix}-${String([...onDisk, ...queued].reduce((max, n) => Math.max(max, n), 0) + 1).padStart(2, "0")}`;
   }
 
   async agent({ project, scenes, aspect_ratio, download_quality, references, scene_references }: Args<"agent">) {
